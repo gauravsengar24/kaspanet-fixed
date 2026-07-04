@@ -2,6 +2,8 @@
 
 This monorepo contains **all 25 repositories** from [github.com/kaspanet](https://github.com/kaspanet), fully debugged, compiled, and fixed.
 
+**GitHub**: https://github.com/gauravsengar24/kaspanet-fixed
+
 ## Summary
 
 | Repo | Language | Build Status | Bugs Fixed |
