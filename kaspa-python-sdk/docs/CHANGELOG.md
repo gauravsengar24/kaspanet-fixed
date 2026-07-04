@@ -1,0 +1,170 @@
+---
+search:
+  boost: 0.2
+---
+
+## [Unreleased]
+
+### Added
+- New `kaspa.experimental.silverscript` module — compile [SilverScript](https://github.com/kaspanet/silverscript) script-based smart-contract source and build transaction scripts from Python.
+  
+### Fixed
+- `requires-python` upper bound changed from `<=3.14` to `<3.15`. Under PEP 440 version ordering `<=3.14` excludes every 3.14 patch release (`3.14.1` and later).
+
+### Development
+- The crate is now a Cargo workspace with three members: the core `kaspa` crate, `crates/silverscript` (the SilverScript bindings — a second `cdylib` linking a different rusty-kaspa revision), and `crates/core` (`kaspa-python-sdk-core`, a dependency-light crate sharing the `create_py_exception!` macro between the two). The SilverScript bindings are injected into the wheel under `kaspa/experimental/silverscript/`.
+
+## [2.0.1] - 2026-06-18
+
+### Added
+- Wallet `sync-state` events now include an SMT-sync phase payload (`{processed, total}`), emitted during pruning-point SMT import in IBD.
+- `RpcClient.get_seq_commit_lane_proof(request)` — new RPC method added in rusty-kaspa 2.0.0.
+
+### Changed
+- `GenesisCovenantGroup` is now constructible via `GenesisCovenantGroup(authorizing_input, outputs)` (with `authorizing_input`/`outputs` properties and a `__repr__`), and accepted as either an instance or a `{"authorizingInput": ..., "outputs": [...]}` dict wherever `Transaction.populate_genesis_covenants` takes a group.
+- `calculate_storage_mass` now clamps the mean of input amounts to a minimum of 1, matching rusty-kaspa v2.0.1's `calc_storage_mass`.
+- Promoted from Beta to Production/Stable (PyPI `Development Status` classifier).
+
+### Fixed
+- `CovenantBinding` dicts now use the flat `{"authorizingInput": ..., "covenantId": ...}` shape on both `to_dict()` and `from_dict()`, matching the 2.0.0 docs. Previously those keys were nested inside and `inner` key (e.g. `{"inner": {...}}`).
+- The `covenant` key is now optional when building a `PaymentOutput`/`TransactionOutput` from a dict, matching the docs and WASM SDK. Previously a missing key raised `KeyError`, so a plain `{"address": ..., "amount": ...}` output dict failed.
+- The `covenant_id(outpoint, auth_outputs)` function now appears in the type stubs (`.pyi`). Previously it was importable and callable at runtime but absent from the stubs, so it had no type hints or autocomplete.
+
+### Development
+- Bumped the pinned `rusty-kaspa` dependency from `90dbf07` to `cfafeb4c0` (v2.0.1).
+
+## [2.0.0] - 2026-06-06
+
+### Highlights
+- Bumped the pinned `rusty-kaspa` dependency from `d290179` to `90dbf07` (v2.0.0, Toccata hardfork).
+- Added full rusty-kaspa wallet API via the new `Wallet` class — wallet files, accounts, sending, transaction history, and events.
+- Covenant (KIP-17) support for the Toccata hardfork — `CovenantBinding`, covenant opcodes, and covenant-aware transactions, UTXOs, and RPC types.
+- Review Breaking Changes below before upgrading.
+
+### Added
+- Class `Wallet` exposed to Python, providing the full rusty-kaspa wallet API: lifecycle (`start`, `stop`, `connect`, `disconnect`, `set_network_id`, `get_status`), wallet file operations (`wallet_enumerate`, `wallet_create`, `wallet_open`, `wallet_close`, `wallet_reload`, `wallet_rename`, `wallet_change_secret`, `wallet_export`, `wallet_import`), private key data (`prv_key_data_enumerate`, `prv_key_data_create`, `prv_key_data_remove`, `prv_key_data_get`), accounts (`accounts_enumerate`, `accounts_create_bip32`, `accounts_create_keypair`, `accounts_import_bip32`, `accounts_import_keypair`, `accounts_rename`, `accounts_discovery`, `accounts_ensure_default`, `accounts_activate`, `accounts_get`, `accounts_create_new_address`, `accounts_get_utxos`), spending (`accounts_estimate`, `accounts_send`, `accounts_transfer`, `accounts_commit_reveal`, `accounts_commit_reveal_manual`), transaction history (`transactions_data_get`, `transactions_replace_note`, `transactions_replace_metadata`), storage (`batch`, `flush`, `retain_context`, `address_book_enumerate`), fee rate (`fee_rate_estimate`, `fee_rate_poller_enable`, `fee_rate_poller_disable`), and event listeners (`add_event_listener`, `remove_event_listener`).
+- Class `AccountDescriptor` exposed to Python. Contains account metadata including kind, ID, name, balance, and addresses, and account kind specific properties: `account_index`, `xpub_keys`, `ecdsa`, `receive_address_index`, and `change_address_index` (each `None` when the property is not applicable to the account kind).
+- Class `AccountId` exposed to Python. Hex-encoded identifier for a wallet account.
+- Class `PrvKeyDataId` exposed to Python. Hex-encoded identifier for a private key data entry. Constructible from a hex string and accepted interchangeably with `str` by `Wallet` methods.
+- Class `WalletDescriptor` exposed to Python. Contains wallet metadata including title and filename.
+- Class `PrvKeyDataInfo` exposed to Python. Holds private key data info including ID, name, and encryption status.
+- Class `PaymentOutput` is now constructible via `PaymentOutput(address, amount)`, and accepted as either an instance or a `{"address": ..., "amount": ...}` dict wherever the bindings take a `PaymentOutput`.
+- Class `Fees` exposed to Python. Specifies transaction fees as an absolute sompi amount with an optional fee source.
+- Enum `WalletEventType` exposed to Python. Enumerates wallet event types such as connection, account, and transaction events.
+- Enum `AccountsDiscoveryKind` exposed to Python. Specifies the account discovery method (e.g. Bip44).
+- Enum `NewAddressKind` exposed to Python. Indicates whether a new address is for receiving or change.
+- Enum `CommitRevealAddressKind` exposed to Python. Specifies the address type for commit-reveal operations.
+- Enum `PrvKeyDataVariantKind` exposed to Python. Identifies the storage format of private key data (mnemonic, seed, etc.).
+- Enum `TransactionKind` exposed to Python. Categorizes transactions by type (incoming, outgoing, change, etc.).
+- Enum `FeeSource` exposed to Python. Indicates who pays the transaction fee: sender or receiver.
+- Enum `AccountKind` exposed to Python. Represents the account type (legacy, bip32, multisig, keypair, etc.).
+- Wallet-specific exception classes populated into the `kaspa.exceptions` submodule, covering the rusty-kaspa wallet error variants (e.g. `WalletInsufficientFundsError`, `WalletAccountNotFoundError`, `WalletNotSyncedError`, etc.).
+- Examples under `examples/wallet/` demonstrating wallet usage
+- TypedDicts for `RpcClient` subscription event payloads — `BlockAddedEvent`, `VirtualChainChangedEvent`, `FinalityConflictEvent`, `FinalityConflictResolvedEvent`, `UtxosChangedEvent`, `SinkBlueScoreChangedEvent`, `VirtualDaaScoreChangedEvent`, `PruningPointUtxoSetOverrideEvent`, `NewBlockTemplateEvent`, `ConnectEvent`, `DisconnectEvent` — and their notification body TypedDicts (`RpcBlockAddedNotification`, etc.) for typing event-listener callbacks.
+- `RpcClient.get_block_reward_info(request)` — new RPC returning a block's reward info (header, block color, confirmation count, merging chain block hash, reward amount).
+- `ScriptBuilder` covenant/engine flags: optional `covenants_enabled` and `sigop_script_units` arguments on `ScriptBuilder(...)` and `ScriptBuilder.from_script(...)`, plus read-only `covenants_enabled` / `sigop_script_units` properties (mirrors the WASM SDK's `ScriptBuilderOptions`).
+- `Transaction.storage_mass` property and a `storageMass` key in the `Transaction` dict output (alongside the existing `mass`), mirroring the WASM SDK.
+- Class `CovenantBinding` exposed to Python. Binds a transaction output to the covenant and the input authorizing its creation. Accepted as either an instance or a `{"authorizingInput": ..., "covenantId": ...}` dict wherever the bindings take a `CovenantBinding`.
+- Class `GenesisCovenantGroup` exposed to Python. Describes a group of transaction outputs bound to a single covenant id, used with `Transaction.populate_genesis_covenants`.
+- `Transaction.populate_genesis_covenants(groups)` — computes covenant ids and sets the bindings on the targeted outputs.
+- Function `covenant_id(outpoint, auth_outputs)` exposed to Python. Computes a covenant id from the authorizing input outpoint and ordered auth outputs.
+- `PaymentOutput.with_covenant(address, amount, covenant)` static method, plus an optional `covenant` key in `PaymentOutput` dicts.
+- `TransactionOutput`: optional `covenant_id` constructor argument, and a `covenant` key in `to_dict()` / `from_dict()`.
+- `TransactionInput`: `compute_budget` constructor argument (default 0) and read/write property; `from_dict()` accepts an optional `computeBudget` key.
+- `UtxoEntry` / `UtxoEntryReference`: `covenantId` key in `to_dict()` / `from_dict()`.
+- `Opcodes`: covenant and transaction-introspection opcodes (`OpTxVersion` through `OpTxInputScriptSigLen`, `OpAuthOutputCount`, `OpAuthOutputIdx`, `OpNum2Bin`, `OpBin2Num`, `OpInputCovenantId`, `OpCovInputCount`, `OpCovInputIdx`, `OpCovOutputCount`, `OpCovOutputIdx`, `OpChainblockSeqCommit`, `OpOutputCovenantId`, `OpCheckSigFromStack`, `OpCheckSigFromStackECDSA`, `OpBlake3`, `OpBlake3WithKey`, `OpZkPrecompile`, `OpBlake2bWithKey`), replacing the corresponding `OpUnknownXXX` placeholders.
+- RPC TypedDicts: `RpcCovenantBinding`, plus `covenantId` on `RpcUtxoEntry`, `computeBudget` on `RpcTransactionInput`, and `covenant` on `RpcTransactionOutput`.
+- Examples under `examples/covenants/` demonstrating KIP-17 covenant usage.
+- `py.typed` marker (PEP 561) so type checkers use the bundled stubs.
+
+### Changed
+- The transaction mass field is now tracked as `storage_mass` following the Toccata hardfork; the Python-facing `mass` property, constructor argument, and dict key are retained as aliases.
+- The network minimum relay fee was raised upstream to 100 sompi/gram (Toccata). Fees produced by the wallet and `Generator` reflect the new floor; explicit `fee_rate` values must meet it.
+- `Hash` accepts `str` in addition to `Hash` instances wherever it is used as an argument, and gained a `to_hex()` method.
+- `Address` accepts `str` in addition to `Address` instances wherever it is used as an argument.
+- Added `__repr__` methods to: `Hash`, `Balance`, `Binary`, `Address`, `NetworkId`, `ScriptPublicKey`, `TransactionOutpoint`, `Transaction`, `TransactionInput`, `TransactionOutput`, `UtxoEntry`, `UtxoEntries` (consensus and generator helper), `UtxoEntryReference`, `ScriptBuilder`, `Wallet`, `Fees`, `PaymentOutput`, `Outputs`, `Generator`, `GeneratorSummary`, `PendingTransaction`, `BalanceStrings`, `UtxoProcessorEvent`, `UtxoProcessor`, `UtxoContext`, `Notification`, `Resolver`, `NotificationEvent`, `RpcClient`, `DerivationPath`, `XPub`, `PublicKey`, `XOnlyPublicKey`, `PublicKeyGenerator`.
+- Documentation site reorganization & search ranking.
+- Doc comments added or cleaned up across all Python-exposed classes, methods, and functions.
+- Linux wheels now target `manylinux_2_28` (glibc 2.28+) instead of `manylinux2014` (glibc 2.17+). This was required because `openssl-sys` (pulled in transitively via `native-tls`/`tungstenite` for the wRPC `wss://` client) dropped support for the EOL OpenSSL 1.0.2 that the `manylinux2014` image ships; `manylinux_2_28` ships OpenSSL 1.1.1. Impact: binary wheels no longer install on EOL distros below glibc 2.28 (e.g. CentOS 7, Ubuntu 18.04).
+
+### Breaking Changes
+- Opcode `OpSubStr` renamed to `OpSubstr`. `OpUnknownXXX` placeholder names for opcodes `0xa6`-`0xa7`, `0xb2`-`0xc9`, `0xcb`-`0xd5`, and `0xd7`-`0xda` are replaced by their real opcode names (see Added).
+- `TransactionInput(...)` gained a `compute_budget` parameter before `utxo`; positional callers passing `utxo` must update.
+- `UtxoEntry.from_dict()` / `UtxoEntryReference.from_dict()` now require a `covenantId` key (value may be `None`).
+- The network minimum relay fee was raised upstream to 100 sompi/gram (Toccata); explicit `fee_rate` values below the new floor are rejected.
+
+### Development
+*Internal SDK changes — not visible through the Python package API.*
+
+- Bumped the pinned `rusty-kaspa` dependency from `d290179` to `90dbf07` (v2.0.0, Toccata hardfork).
+- `py_error_map!` macro generating the wallet exception classes, the rusty-kaspa error → Python exception mapping, and `register_exceptions`. The mapping's `match` is exhaustive, so an upstream error variant addition fails the build until it is mapped.
+- `IntoPyResult` trait for more ergonomic conversion of rusty-kaspa native errors into `PyResult`.
+- `pyproject.toml`: set `python-source = "python"` and moved the package stub tree under `python/kaspa/` (`kaspa.pyi` → `python/kaspa/__init__.pyi`).
+- Stub generation also emits `python/kaspa/exceptions/__init__.pyi`, making `kaspa.exceptions` a proper typed subpackage (`Py` prefix stripped from exception class names).
+- `build-dev` script builds with `--strip` for smaller artifacts.
+- Unit and integration test suites covering the `Wallet` API.
+- Pytest options `--network-id` and `--rpc-url` for targeting integration tests at a specific network / node.
+- Integration tests now default to `mainnet` (overridable via `--network-id` / `--rpc-url`). Prior, `testnet-10` was hardcoded.
+
+## [1.1.0] - 2026-03-04
+
+### Added
+- Enum `PyAddressVersion` exposed to Python as `AddressVersion`
+- Enum `PyNetworkType` exposed to Python as `NetworkType`
+- Enum `PyEncoding` exposed to Python as `Encoding`
+- Enum `PyNotificationEvent` exposed to Python as `NotificationEvent`
+- Documentation site using [MkDocs](https://www.mkdocs.org/), [Material for MkDocs](https://squidfunk.github.io/mkdocs-material/), and [mike](https://github.com/jimporter/mike).
+- Automatic generation of (most of) the stub (.pyi) file using `pyo3-stub-gen` crate and a binary. RPC TypedDicts (Request/Response structures, RPC types) are manually maintained in `kaspa_rpc.pyi` still.
+- Unit and integration tests with [pytest]https://docs.pytest.org/en/stable/.
+- `GetVirtualChainFromBlockV2` RPC method.
+- `to_dict()` method for `Transaction`, `TransactionInput`, `TransactionOutput`, `TransactionOutpoint`, `UtxoEntry`, `UtxoEntries`, and `UtxoEntryReference`.
+- `from_dict()` method for `Transaction`, `TransactionInput`, `TransactionOutput`, `TransactionOutpoint`, and `UtxoEntry`.
+- Classes `UtxoProcessor` and `UtxoContext` bindings for UTXO tracking and mature range access.
+- Enum `PyUtxoProcessorEvent` exposed to Python as `UtxoProcessorEvent`.
+- Submodule `exceptions` where custom exceptions will be located. Currently empty given no custom exceptions exist (yet).
+- `version` getter for `ScriptPublicKey`.
+- Added to `GeneratorSummary`: `to_dict()` method, properties `network_id`, `mass`, and `stages`.
+
+### Changed
+- Bumped rusty-kaspa dependency version to commit d290179.
+- Moved Kaspa Python SDK out of Rusty-Kaspa (as a workspace member crate) to its own dedicated repository. The internals of this project have changed significantly as a result. However, all APIs exposed to Python remain unchanged. 
+- All Python-exposed structs and enums are prefixed with `Py` (e.g. `PyAddress`) internally. The corresponding Python class name has not changed (prefix is dropped in Python).
+- All Python-exposed functions are prefixed with `py_` (e.g. `py_sign_message`) internally. The corresponding Python function name has not changed (prefix is dropped in Python).
+- All enum parameter types across all functions/methods can be passed as a string (for backwards compatibility) or enum variant. Prior, only a string was accepted. `Opcodes` is the exception to this.
+- Standardize internal Rust method names for getters/setters to comply with pyo3 and pyo3-stub-gen. Prefix all with `get_` or `set_`. Remove unnecessary name overrides.
+- All setters changed to use consistent `value` for parameter name.
+- `PrivateKeyGenerator` constructor accepts `xprv` parameter as both a `str` or `XPrv` instance now.
+- `PublicKeyGenerator.from_master_xprv()` accepts `xprv` parameter as both a `str` or `XPrv` instance now.
+- `Generator`, `create_transactions`, and `estimate_transactions` now accept `UtxoContext` entries (network_id optional for context inputs).
+- Python 3.9 is no longer supported. Minimum supported version is now 3.10.
+- Fix ScriptBuilder `add_op`/`add_ops` functions. `add_op` incorrectly allowed mulitple ops to be passed. `add_ops` incorrectly allowed a single op to be passed.
+
+### Fixed
+- `kaspa.pyi`: add overloads for `UtxoProcessor.add_event_listener` / `remove_event_listener` (typing only).
+
+### Breaking Changes
+- Python 3.9 is no longer supported. Minimum supported version is now 3.10.
+- `Generator`, `create_transactions`, and `estimate_transactions` reordered parameters to keep required arguments first (entries, change_address, network_id optional). Positional callers must update.
+
+## [1.0.1.post2] - 2025-11-13
+### Added
+- Support for Python 3.14
+
+### Changed
+- Specify Python compatibility as >=3.9,<=3.14
+- Upgraded crate pyo3 from 0.24.2 to 0.27.1.
+- Upgraded crate pyo3-async-runtimes from 0.24 to 0.27.0
+- Upgraded crate pyo3-log from 0.12.4 to 0.13.2
+- Upgraded crate serde-pyobject from 0.6.2 to 0.8.0
+- CI updates
+
+
+## [1.0.1.post1] - 2025-09-27
+### Added
+- Added RPC method `submit_block`.
+- RPC method `get_virtual_chain_from_block` support of `minConfirmationCount`.
+- RPC method doc strings in .pyi with expected `request` dict structure (for calls that require a `request` dict).
+
+### Changed
+- RPC method `submit_transaction`'s `request` parameter now supports key `allowOrphan`. A deprecation warning will print when key `allow_orphan` is used. Support for `allow_orphan` will be removed in future version. This moves towards case consistency.
+- KeyError is now raised when an expected key is not contained in a dictionary. Prior, a general Exception was raised.
